@@ -24,13 +24,23 @@ namespace {
 // Static registrations live in translation units with no referenced symbols,
 // so a static archive would drop them. Referencing each parser forces the
 // linker to keep every supported architecture.
-[[gnu::used]] const void* const kNamArchAnchors[] = {
+// Each architecture registers itself with a static object in its own
+// translation unit.  Referencing the creators here keeps those objects from
+// being dropped by the linker.  gnu::used alone is not enough on MSVC: it
+// ignores the attribute, the unreferenced array disappears, and NAM then has
+// no registered architectures, so every model fails to load.
+const void* volatile const kNamArchAnchors[] = {
     reinterpret_cast<const void*>(&nam::wavenet::create_config),
     reinterpret_cast<const void*>(&nam::convnet::create_config),
     reinterpret_cast<const void*>(&nam::lstm::create_config),
     reinterpret_cast<const void*>(&nam::linear::create_config),
     reinterpret_cast<const void*>(&nam::container::create_config),
     reinterpret_cast<const void*>(&nam::sequential::create_config)};
+
+void keepNamArchitecturesLinked() noexcept {
+  const void* anchor = kNamArchAnchors[0];
+  (void)anchor;
+}
 
 constexpr int kMaxBlock = 4096;
 constexpr int kMaxModelBytes = 32 * 1024 * 1024;
@@ -191,6 +201,7 @@ void NamAmp::prepare(float sampleRate, int maxBlock) noexcept {
 }
 
 bool NamAmp::load(const std::string& path) noexcept {
+  keepNamArchitecturesLinked();
   if (path == impl_->path && impl_->dsp) return true;
   impl_->error.clear();
   impl_->dsp.reset();
