@@ -1026,9 +1026,9 @@ int main() {
     run(pitch, 110.0f, fatty);
     const double fattyHz = crossingHz(fatty, settle, n, sr);
     std::snprintf(label, sizeof(label),
-                  "FATTY centre + transpose 7 shifts to %.0f Hz", fattyHz);
-    check(std::fabs(fattyHz - 164.8) < 12.0, label);
-    check(std::fabs(pitch.intervalSemitones() - 7.0f) < 0.01f,
+                  "FATTY half-forward + transpose 7 shifts to %.0f Hz", fattyHz);
+    check(std::fabs(fattyHz - 116.5) < 12.0, label);
+    check(std::fabs(pitch.intervalSemitones() - 1.0f) < 0.01f,
           "PitchMommy reports the total interval");
     check(finite(up12) && finite(up24) && finite(fatty),
           "PitchMommy stays finite");

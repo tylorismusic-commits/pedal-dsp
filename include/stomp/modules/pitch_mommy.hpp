@@ -3,7 +3,7 @@
 //
 // Tre Suite puts the ±12-semitone transpose and the expression MOMMY pedal
 // through one SOLA stage, so the front of the chain pays one ~50 ms latency
-// instead of two.  FATTY sweeps -12…+12 with a dry/wet mix, RAZOR 1 sweeps
+// instead of two.  FATTY sweeps 0…-12 with a dry/wet mix, RAZOR 1 sweeps
 // 0…+12 and RAZOR 2 0…+24.
 //
 // The shifter is always running, including in bypass, at unison.  That keeps
@@ -32,7 +32,7 @@ constexpr int kRazor2 = 2;
 struct PitchMommyControls {
   int transpose = 0;   // -12…+12 semitones
   int mode = 0;        // FATTY, RAZOR 1, RAZOR 2
-  float pedal = 0.5f;  // expression treadle, 0…1
+  float pedal = 0.0f;  // expression treadle, 0…1
   float mix = 0.5f;    // FATTY dry/wet; ignored by the RAZOR modes
   float glide = 0.15f; // 5…300 ms
   bool bypass = false;
@@ -120,7 +120,7 @@ private:
         break;
       case mommydetail::kFatty:
       default:
-        semis += -12.0f + 24.0f * pedal;
+        semis += -12.0f * pedal;
         break;
     }
     if (c_.bypass) {

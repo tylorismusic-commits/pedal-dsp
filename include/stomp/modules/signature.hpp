@@ -154,7 +154,7 @@ private:
 
 // Classic band-pass wah with an automatable pedal position.
 struct WahControls {
-  float pedal = 0.35f;
+  float pedal = 0.0f;
   float q = 0.55f;
   float range = 0.60f;
   float mix = 1.00f;
