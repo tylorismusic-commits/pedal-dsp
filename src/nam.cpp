@@ -338,6 +338,13 @@ void NamAmpPedal::setControls(const NamAmpControls& c) noexcept {
 }
 
 bool NamAmpPedal::loadModel(const std::string& path) noexcept {
+  // Selecting the model that is already loaded must be a no-op.  The engine
+  // re-applies every slot's controls whenever any parameter changes, and
+  // resetting the model (plus its eight-block warm-up) there turns every knob
+  // move into a dropout -- which is what made automation unusable.
+  if (impl_->model.loaded() && impl_->model.path() == path) {
+    return true;
+  }
   const bool ok = impl_->model.load(path);
   impl_->resetBuffers();
   if (ok && impl_->model.loaded()) {
