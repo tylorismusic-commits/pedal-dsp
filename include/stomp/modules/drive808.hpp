@@ -22,8 +22,12 @@ class Drive808 {
 public:
   void prepare(float sampleRate) noexcept {
     sr_ = sampleRate > 0.0f ? sampleRate : 48000.0f;
+    coeffSmooth_ = 1.0f - std::exp(-1.0f / (0.006f * sr_));
+    levelSmooth_ = 1.0f - std::exp(-1.0f / (0.012f * sr_));
     reset();
     dirty_ = true;
+    update();
+    snap();
   }
 
   void setControls(const Drive808Controls& c) noexcept {
@@ -33,6 +37,11 @@ public:
 
   inline void process(float& l, float& r) noexcept {
     update();
+    b0_ += (b0Target_ - b0_) * coeffSmooth_;
+    b1_ += (b1Target_ - b1_) * coeffSmooth_;
+    a1_ += (a1Target_ - a1_) * coeffSmooth_;
+    toneG_ += (toneGTarget_ - toneG_) * coeffSmooth_;
+    level_ += (levelTarget_ - level_) * levelSmooth_;
     l = ch_[0].process(l, b0_, b1_, a1_, toneG_, level_);
     r = ch_[1].process(r, b0_, b1_, a1_, toneG_, level_);
   }
@@ -57,16 +66,24 @@ private:
     const float a1 = (R1 + R2) * C * 2.0f * sr_;
     const float a2 = R1 * C * 2.0f * sr_;
     const float den = 1.0f + a2;
-    b0_ = (1.0f + a1) / den;
-    b1_ = (1.0f - a1) / den;
-    a1_ = (1.0f - a2) / den;
+    b0Target_ = (1.0f + a1) / den;
+    b1Target_ = (1.0f - a1) / den;
+    a1Target_ = (1.0f - a2) / den;
 
     const float toneHz =
         400.0f * std::pow(2.5f, clamp01(controls_.tone));
     const float t = std::tan(3.14159265358979323846f * toneHz / sr_);
-    toneG_ = t / (1.0f + t);
-    level_ =
+    toneGTarget_ = t / (1.0f + t);
+    levelTarget_ =
         std::pow(10.0f, (-12.0f + 20.0f * clamp01(controls_.level)) * 0.05f);
+  }
+
+  void snap() noexcept {
+    b0_ = b0Target_;
+    b1_ = b1Target_;
+    a1_ = a1Target_;
+    toneG_ = toneGTarget_;
+    level_ = levelTarget_;
   }
 
   struct Channel {
@@ -101,6 +118,13 @@ private:
   float a1_ = 0.0f;
   float toneG_ = 0.0f;
   float level_ = 1.0f;
+  float b0Target_ = 1.0f;
+  float b1Target_ = 0.0f;
+  float a1Target_ = 0.0f;
+  float toneGTarget_ = 0.0f;
+  float levelTarget_ = 1.0f;
+  float coeffSmooth_ = 1.0f;
+  float levelSmooth_ = 1.0f;
   Channel ch_[2];
 };
 

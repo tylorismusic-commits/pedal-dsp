@@ -42,8 +42,11 @@ public:
     gateRelease_ = sigdetail::coeffForMs(60.0f, sr_);
     gainAttack_ = sigdetail::coeffForMs(0.2f, sr_);
     gainRelease_ = sigdetail::coeffForMs(40.0f, sr_);
+    smooth_ = sigdetail::coeffForMs(20.0f, sr_);
     reset();
     dirty_ = true;
+    update();
+    snap();
   }
   void setControls(const PrecisionDriveControls& c) noexcept {
     c_ = c;
@@ -51,6 +54,9 @@ public:
   }
   inline void process(float& l, float& r) noexcept {
     update();
+    driveGain_ += (driveTarget_ - driveGain_) * smooth_;
+    comp_ += (compTarget_ - comp_) * smooth_;
+    level_ += (levelTarget_ - level_) * smooth_;
     float gateGain = 1.0f;
     if (gateOn_) {
       const float detector = std::max(std::fabs(l), std::fabs(r));
@@ -105,9 +111,11 @@ private:
     hpR_.highPass(hpHz, 0.75f, sr_);
     midL_.peak(720.0f, 4.5f, 0.9f, sr_);
     midR_.peak(720.0f, 4.5f, 0.9f, sr_);
-    driveGain_ = hdsp::dbToGain(2.0f + 30.0f * sigdetail::clamp01(c_.drive));
-    comp_ = 1.0f / std::sqrt(driveGain_);
-    level_ = hdsp::dbToGain(-12.0f + 24.0f * sigdetail::clamp01(c_.level));
+    driveTarget_ =
+        hdsp::dbToGain(2.0f + 30.0f * sigdetail::clamp01(c_.drive));
+    compTarget_ = 1.0f / std::sqrt(driveTarget_);
+    levelTarget_ =
+        hdsp::dbToGain(-12.0f + 24.0f * sigdetail::clamp01(c_.level));
     outLpL_.lowPass(9000.0f, 0.7f, sr_);
     outLpR_.lowPass(9000.0f, 0.7f, sr_);
     dcL_.highPass(18.0f, 0.7f, sr_);
@@ -128,9 +136,19 @@ private:
   float gateRelease_ = 0.001f;
   float gainAttack_ = 0.1f;
   float gainRelease_ = 0.001f;
+  void snap() noexcept {
+    driveGain_ = driveTarget_;
+    comp_ = compTarget_;
+    level_ = levelTarget_;
+  }
+
   float driveGain_ = 1.0f;
   float comp_ = 1.0f;
   float level_ = 1.0f;
+  float driveTarget_ = 1.0f;
+  float compTarget_ = 1.0f;
+  float levelTarget_ = 1.0f;
+  float smooth_ = 1.0f;
   bool gateOn_ = true;
 };
 
@@ -146,8 +164,11 @@ class Wah {
 public:
   void prepare(float sr) noexcept {
     sr_ = sr > 0.0f ? sr : 48000.0f;
+    smooth_ = sigdetail::coeffForMs(8.0f, sr_);
     reset();
     dirty_ = true;
+    update();
+    snap();
   }
   void setControls(const WahControls& c) noexcept {
     c_ = c;
@@ -155,6 +176,10 @@ public:
   }
   inline void process(float& l, float& r) noexcept {
     update();
+    pedal_ += (pedalTarget_ - pedal_) * smooth_;
+    q_ += (qTarget_ - q_) * smooth_;
+    range_ += (rangeTarget_ - range_) * smooth_;
+    mix_ += (mixTarget_ - mix_) * smooth_;
     const float octaves = 1.8f + 1.2f * range_;
     const float hz = std::min(
         std::max(300.0f * std::exp2(pedal_ * octaves), 80.0f), sr_ * 0.45f);
@@ -192,10 +217,17 @@ private:
   void update() noexcept {
     if (!dirty_) return;
     dirty_ = false;
-    pedal_ = sigdetail::clamp01(c_.pedal);
-    q_ = 1.5f + 10.5f * sigdetail::clamp01(c_.q);
-    range_ = sigdetail::clamp01(c_.range);
-    mix_ = sigdetail::clamp01(c_.mix);
+    pedalTarget_ = sigdetail::clamp01(c_.pedal);
+    qTarget_ = 1.5f + 10.5f * sigdetail::clamp01(c_.q);
+    rangeTarget_ = sigdetail::clamp01(c_.range);
+    mixTarget_ = sigdetail::clamp01(c_.mix);
+  }
+
+  void snap() noexcept {
+    pedal_ = pedalTarget_;
+    q_ = qTarget_;
+    range_ = rangeTarget_;
+    mix_ = mixTarget_;
   }
 
   float sr_ = 48000.0f;
@@ -206,6 +238,11 @@ private:
   float q_ = 6.0f;
   float range_ = 0.6f;
   float mix_ = 1.0f;
+  float pedalTarget_ = 0.35f;
+  float qTarget_ = 6.0f;
+  float rangeTarget_ = 0.6f;
+  float mixTarget_ = 1.0f;
+  float smooth_ = 1.0f;
 };
 
 // Laser: expression-swept pitch shifter with ring modulation and an envelope

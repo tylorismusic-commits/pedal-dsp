@@ -54,6 +54,16 @@ bool finite(const std::vector<float>& x) {
     if (!std::isfinite(v)) return false;
   return true;
 }
+double maxDiff(const std::vector<float>& x, int a, int b) {
+  double m = 0.0;
+  for (int i = a + 1; i < b && i < static_cast<int>(x.size()); ++i) {
+    m = std::max(m, double(std::fabs(x[i] - x[i - 1])));
+  }
+  return m;
+}
+double changeRatio(double base, double around) {
+  return around / std::max(base, 1.0e-9);
+}
 } // namespace
 
 int main() {
@@ -870,6 +880,83 @@ int main() {
     std::printf("retune low cut energy %.5f vs %.5f\n", cut, full);
     check(cut < full * 0.5, "Retune low cut removes the low end");
   }
+  // Control changes should not click or zipper: compare the largest
+  // sample-to-sample step around a change with the steady-state slope.
+  {
+    stomp::modules::Drive808 drive;
+    drive.prepare(kSr);
+    stomp::modules::Drive808Controls c;
+    c.drive = 0.4f;
+    c.tone = 0.5f;
+    c.level = 0.2f;
+    drive.setControls(c);
+    std::vector<float> out(kN);
+    for (int i = 0; i < kN; ++i) {
+      if (i == kN / 2) {
+        c.level = 0.8f;
+        drive.setControls(c);
+      }
+      float l = 0.1f * std::sin(2.0f * 3.14159265f * 220.0f * i / kSr);
+      float r = l;
+      drive.process(l, r);
+      out[static_cast<size_t>(i)] = l;
+    }
+    const double ratio =
+        changeRatio(maxDiff(out, 6000, 10000), maxDiff(out, kN / 2 - 100,
+                                                      kN / 2 + 400));
+    check(ratio < 6.0, "808 level changes without a click");
+  }
+  {
+    stomp::modules::PrecisionDrive focus;
+    focus.prepare(kSr);
+    stomp::modules::PrecisionDriveControls c;
+    c.gate = 0.0f;
+    c.drive = 0.5f;
+    c.attack = 0.7f;
+    c.level = 0.2f;
+    focus.setControls(c);
+    std::vector<float> out(kN);
+    for (int i = 0; i < kN; ++i) {
+      if (i == kN / 2) {
+        c.level = 0.8f;
+        focus.setControls(c);
+      }
+      float l = 0.1f * std::sin(2.0f * 3.14159265f * 220.0f * i / kSr);
+      float r = l;
+      focus.process(l, r);
+      out[static_cast<size_t>(i)] = l;
+    }
+    const double ratio =
+        changeRatio(maxDiff(out, 6000, 10000), maxDiff(out, kN / 2 - 100,
+                                                      kN / 2 + 400));
+    check(ratio < 6.0, "Focus level changes without a click");
+  }
+  {
+    stomp::modules::Wah wah;
+    wah.prepare(kSr);
+    stomp::modules::WahControls c;
+    c.pedal = 0.2f;
+    c.q = 0.6f;
+    c.range = 0.6f;
+    c.mix = 1.0f;
+    wah.setControls(c);
+    std::vector<float> out(kN);
+    for (int i = 0; i < kN; ++i) {
+      if (i == kN / 2) {
+        c.pedal = 0.9f;
+        wah.setControls(c);
+      }
+      float l = 0.1f * std::sin(2.0f * 3.14159265f * 440.0f * i / kSr);
+      float r = l;
+      wah.process(l, r);
+      out[static_cast<size_t>(i)] = l;
+    }
+    const double ratio =
+        changeRatio(maxDiff(out, 6000, 10000), maxDiff(out, kN / 2 - 100,
+                                                      kN / 2 + 400));
+    check(ratio < 3.0, "Wah pedal changes without a click");
+  }
+
   // PitchMommy: one shared stage for transpose and the MOMMY intervals.
   for (float sr : {48000.0f, 96000.0f}) {
     const int n = static_cast<int>(sr);
