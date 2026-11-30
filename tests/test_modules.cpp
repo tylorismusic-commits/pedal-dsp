@@ -30,7 +30,8 @@ double rms(const std::vector<float>& x, int a, int b) {
   for (int i = a; i < b; ++i) s += double(x[i]) * x[i];
   return std::sqrt(s / std::max(1, b - a));
 }
-double crossingHz(const std::vector<float>& x, int a, int b) {
+double crossingHz(const std::vector<float>& x, int a, int b,
+                  double sampleRate = kSr) {
   int crossings = 0;
   float prev = 0.0f;
   for (int i = a; i < b; ++i) {
@@ -39,7 +40,7 @@ double crossingHz(const std::vector<float>& x, int a, int b) {
     }
     prev = x[i];
   }
-  return crossings * 0.5 / ((b - a) / double(kSr));
+  return crossings * 0.5 / ((b - a) / sampleRate);
 }
 double windowRms(const std::vector<float>& x, int a, int w) {
   double s = 0.0;
@@ -868,6 +869,82 @@ int main() {
     }
     std::printf("retune low cut energy %.5f vs %.5f\n", cut, full);
     check(cut < full * 0.5, "Retune low cut removes the low end");
+  }
+  // PitchMommy: one shared stage for transpose and the MOMMY intervals.
+  for (float sr : {48000.0f, 96000.0f}) {
+    const int n = static_cast<int>(sr);
+    auto run = [&](stomp::modules::PitchMommy& p, float hz,
+                   std::vector<float>& out) {
+      out.assign(static_cast<size_t>(n), 0.0f);
+      double phase = 0.0;
+      for (int i = 0; i < n; ++i) {
+        float l = 0.1f * static_cast<float>(std::sin(phase));
+        float r = l;
+        phase += 2.0 * 3.141592653589793 * hz / sr;
+        p.process(l, r);
+        out[static_cast<size_t>(i)] = l;
+      }
+    };
+
+    stomp::modules::PitchMommy pitch;
+    pitch.prepare(sr);
+    const int lat = pitch.latencySamples();
+    char label[96];
+    std::snprintf(label, sizeof(label),
+                  "PitchMommy latency is ~50 ms at %.0f Hz", sr);
+    check(lat >= static_cast<int>(0.045f * sr) &&
+              lat <= static_cast<int>(0.070f * sr),
+          label);
+
+    stomp::modules::PitchMommyControls c;
+    c.bypass = true;
+    pitch.setControls(c);
+    std::vector<float> dry;
+    run(pitch, 110.0f, dry);
+    const int settle = lat + static_cast<int>(0.10f * sr);
+    const double dryHz = crossingHz(dry, settle, n, sr);
+    const double dryRms = rms(dry, settle, n);
+    std::snprintf(label, sizeof(label),
+                  "PitchMommy bypass passes 110 Hz at %.0f Hz", sr);
+    check(std::fabs(dryHz - 110.0) < 6.0 && dryRms > 0.05, label);
+
+    c.bypass = false;
+    c.transpose = 0;
+    c.mode = stomp::modules::mommydetail::kRazor1;
+    c.pedal = 1.0f;
+    pitch.setControls(c);
+    std::vector<float> up12;
+    run(pitch, 110.0f, up12);
+    const double upHz = crossingHz(up12, settle, n, sr);
+    std::snprintf(label, sizeof(label),
+                  "RAZOR 1 +12 shifts 110 Hz to %.0f Hz", upHz);
+    check(std::fabs(upHz - 220.0) < 12.0, label);
+
+    c.mode = stomp::modules::mommydetail::kRazor2;
+    c.pedal = 1.0f;
+    pitch.setControls(c);
+    std::vector<float> up24;
+    run(pitch, 110.0f, up24);
+    const double up24Hz = crossingHz(up24, settle, n, sr);
+    std::snprintf(label, sizeof(label),
+                  "RAZOR 2 +24 shifts 110 Hz to %.0f Hz", up24Hz);
+    check(std::fabs(up24Hz - 440.0) < 24.0, label);
+
+    c.mode = stomp::modules::mommydetail::kFatty;
+    c.pedal = 0.5f;
+    c.mix = 0.5f;
+    c.transpose = 7;
+    pitch.setControls(c);
+    std::vector<float> fatty;
+    run(pitch, 110.0f, fatty);
+    const double fattyHz = crossingHz(fatty, settle, n, sr);
+    std::snprintf(label, sizeof(label),
+                  "FATTY centre + transpose 7 shifts to %.0f Hz", fattyHz);
+    check(std::fabs(fattyHz - 164.8) < 12.0, label);
+    check(std::fabs(pitch.intervalSemitones() - 7.0f) < 0.01f,
+          "PitchMommy reports the total interval");
+    check(finite(up12) && finite(up24) && finite(fatty),
+          "PitchMommy stays finite");
   }
   std::printf("%d failure(s)\n", failures);
   return failures == 0 ? 0 : 1;

@@ -30,6 +30,7 @@ public:
     bufL_.assign(static_cast<size_t>(size_), 0.0f);
     bufR_.assign(static_cast<size_t>(size_), 0.0f);
     ref_.assign(1024, 0.0f);
+    dryDelay_ = 0.5f * static_cast<float>(minDelay_ + maxDelay_);
     reset();
   }
 
@@ -51,6 +52,17 @@ public:
   // number of periods so the splice is phase aligned by construction.
   void setPeriodSamples(float samples) noexcept {
     period_ = samples > 0.0f ? samples : 0.0f;
+  }
+
+  // Where the dry side of a mix is tapped.  The default is the middle of the
+  // read range; a caller that needs the dry to line up with the wet latency
+  // (a pitch pedal's fat/detune mix) sets it to the maximum delay.
+  void setDryDelaySamples(float samples) noexcept {
+    dryDelay_ = std::max(0.0f, std::min(samples,
+                                        static_cast<float>(maxDelay_)));
+  }
+  float maxDelaySamples() const noexcept {
+    return static_cast<float>(maxDelay_);
   }
 
   void reset() noexcept {
@@ -128,11 +140,11 @@ public:
   // Input delayed to the middle of the read range, for the dry side of a mix.
   float dryLeft() const noexcept {
     return tap(bufL_, static_cast<double>(write_) -
-                          0.5 * static_cast<double>(minDelay_ + maxDelay_));
+                           static_cast<double>(dryDelay_));
   }
   float dryRight() const noexcept {
     return tap(bufR_, static_cast<double>(write_) -
-                          0.5 * static_cast<double>(minDelay_ + maxDelay_));
+                           static_cast<double>(dryDelay_));
   }
 
 private:
@@ -285,6 +297,7 @@ private:
   float glideCoeff_ = 1.0f;
   float splice_ = 576.0f;
   float period_ = 0.0f;
+  float dryDelay_ = 0.0f;
   std::vector<float> bufL_, bufR_;
   std::vector<float> ref_;
 #ifdef STOMP_SOLA_DEBUG
