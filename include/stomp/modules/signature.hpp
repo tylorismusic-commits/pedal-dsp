@@ -103,7 +103,10 @@ private:
     if (!dirty_) return;
     dirty_ = false;
     gateOn_ = c_.gate > 0.01f;
-    gateThreshold_ = hdsp::dbToGain(-60.0f + 30.0f * sigdetail::clamp01(c_.gate));
+    // The knob sweeps the threshold from gentle (-60 dB) to tight (-14 dB).
+    // At the top of the range a decaying note is cut almost immediately,
+    // which is what the Precision-style gate is for.
+    gateThreshold_ = hdsp::dbToGain(-60.0f + 46.0f * sigdetail::clamp01(c_.gate));
     gateFloor_ = hdsp::dbToGain(-80.0f);
     const float hpHz =
         55.0f * std::pow(4.7f, sigdetail::clamp01(c_.attack));

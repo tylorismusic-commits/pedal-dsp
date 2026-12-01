@@ -124,7 +124,10 @@ private:
         break;
     }
     if (c_.bypass) {
-      semis = 0.0f;
+      // Pedal bypass kills the expression interval only.  The global
+      // transpose stays in circuit so the header knob keeps working with the
+      // MOMMY switched off.
+      semis = static_cast<float>(c_.transpose);
       mix = 1.0f;
     }
 
