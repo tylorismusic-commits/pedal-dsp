@@ -32,6 +32,7 @@ struct PrecisionDriveControls {
   float drive = 0.45f;
   float attack = 0.70f;
   float level = 0.50f;
+  float bright = 0.30f;  // post-clip high shelf, 0 = flat, 1 = +18 dB
 };
 
 class PrecisionDrive {
@@ -79,6 +80,8 @@ public:
     const float drive = driveGain_;
     inL = dcL_.process(clip_[0].process(inL * drive)) * comp_;
     inR = dcR_.process(clip_[1].process(inR * drive)) * comp_;
+    inL = brightL_.process(inL);
+    inR = brightR_.process(inR);
 
     l = outLpL_.process(inL) * level_;
     r = outLpR_.process(inR) * level_;
@@ -91,6 +94,7 @@ public:
     grDb_ = 0.0f;
     hpL_.reset(); hpR_.reset();
     midL_.reset(); midR_.reset();
+    brightL_.reset(); brightR_.reset();
     dcL_.reset(); dcR_.reset();
     outLpL_.reset(); outLpR_.reset();
     clip_[0].reset(); clip_[1].reset();
@@ -114,6 +118,11 @@ private:
     hpR_.highPass(hpHz, 0.75f, sr_);
     midL_.peak(720.0f, 4.5f, 0.9f, sr_);
     midR_.peak(720.0f, 4.5f, 0.9f, sr_);
+    // Precision Drive BRIGHT replaces a tone control: flat at minimum and
+    // progressively (deliberately) very bright toward the top of the range.
+    const float brightDb = 18.0f * sigdetail::clamp01(c_.bright);
+    brightL_.highShelf(3200.0f, brightDb, 0.7f, sr_);
+    brightR_.highShelf(3200.0f, brightDb, 0.7f, sr_);
     driveTarget_ =
         hdsp::dbToGain(2.0f + 30.0f * sigdetail::clamp01(c_.drive));
     compTarget_ = 1.0f / std::sqrt(driveTarget_);
@@ -128,7 +137,8 @@ private:
   float sr_ = 48000.0f;
   bool dirty_ = true;
   PrecisionDriveControls c_;
-  hdsp::Biquad hpL_, hpR_, midL_, midR_, dcL_, dcR_, outLpL_, outLpR_;
+  hdsp::Biquad hpL_, hpR_, midL_, midR_, brightL_, brightR_, dcL_, dcR_,
+      outLpL_, outLpR_;
   AdaaTanh clip_[2];
   float gateEnv_ = 0.0f;
   float gateGain_ = 1.0f;
