@@ -120,7 +120,8 @@ private:
     midR_.peak(720.0f, 4.5f, 0.9f, sr_);
     // Precision Drive BRIGHT replaces a tone control: flat at minimum and
     // progressively (deliberately) very bright toward the top of the range.
-    const float brightDb = 18.0f * sigdetail::clamp01(c_.bright);
+    const float b = sigdetail::clamp01(c_.bright);
+    const float brightDb = 18.0f * b * b;  // most of the boost lives up top
     brightL_.highShelf(3200.0f, brightDb, 0.7f, sr_);
     brightR_.highShelf(3200.0f, brightDb, 0.7f, sr_);
     driveTarget_ =
